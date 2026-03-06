@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BidBuilder">
+<link rel="manifest" href="manifest.json" />
+<link rel="service-worker" href="service-worker.js">
+<title>BidBuilder — LED Estimate Tool</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2128;
+    --border: #30363d;
+    --accent: #f0b429;
+    --accent2: #58a6ff;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --green: #3fb950;
+    --red: #f85149;
+    --glow: rgba(240,180,41,0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    min-height: 100vh;
+    padding-bottom: 40px;
+  }
+
+  .header {
+    background: linear-gradient(180deg, #1a1f2e 0%, var(--bg) 100%);
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+
+  .header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -0.5px;
+    color: var(--accent);
+  }
+
+  .logo span { color: var(--text); font-weight: 400; }
+
+  .mode-toggle {
+    display: flex;
+    gap: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px;
+  }
+
+  .mode-btn {
+    padding: 5px 12px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+
+  .mode-btn.active {
+    background: var(--accent);
+    color: #000;
+    font-weight: 500;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0;
+    margin-top: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tab {
+    padding: 8px 16px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .container { padding: 20px; max-width: 600px; margin: 0 auto; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  .voice-section {
+    text-align: center;
+    padding: 24px 16px;
+  }
+
+  .voice-btn {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--glow);
+    color: var(--accent);
+    font-size: 36px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+    position: relative;
+  }
+
+  .voice-btn:hover { background: rgba(240,180,41,0.25); transform: scale(1.05); }
+
+  .voice-btn.recording {
+    border-color: var(--red);
+    background: rgba(248,81,73,0.15);
+    color: var(--red);
+    animation: pulse 1.2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(248,81,73,0.4); }
+    50% { box-shadow: 0 0 0 16px rgba(248,81,73,0); }
+  }
+
+  .voice-status {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  .voice-status.recording { color: var(--red); }
+
+  .ios-note {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    text-align: center;
+  }
+
+  textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    padding: 12px;
+    resize: vertical;
+    min-height: 100px;
+    line-height: 1.6;
+    transition: border-color 0.15s;
+  }
+
+  textarea:focus { outline: none; border-color: var(--accent); }
+  textarea::placeholder { color: var(--muted); }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .field label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .field input, .field select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    padding: 8px 10px;
+    transition: border-color 0.15s;
+  }
+
+  .field input:focus, .field select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .field select { cursor: pointer; }
+
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .photo-thumb {
+    aspect-ratio: 1;
+    background: var(--surface2);
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    overflow: hidden;
+    position: relative;
+    transition: border-color 0.15s;
+  }
+
+  .photo-thumb:hover { border-color: var(--accent); }
+
+  .photo-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .photo-thumb .remove-btn {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: rgba(0,0,0,0.7);
+    border: none;
+    color: var(--red);
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .photo-thumb:hover .remove-btn { opacity: 1; }
+
+  .add-photo {
+    color: var(--muted);
+    font-size: 24px;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .add-photo span {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+  }
+
+  .line-item {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .line-item:last-child { border-bottom: none; }
+
+  .line-item input {
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    padding: 4px 0;
+  }
+
+  .line-item input:focus { outline: none; }
+
+  .line-item .qty, .line-item .price {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    width: 70px;
+    text-align: right;
+    padding: 4px 8px;
+  }
+
+  .line-item .del-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 2px 6px;
+    transition: color 0.15s;
+  }
+
+  .line-item .del-btn:hover { color: var(--red); }
+
+  .add-line-btn {
+    background: transparent;
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    padding: 8px;
+    width: 100%;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+
+  .add-line-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .totals {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .total-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .total-row.grand {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 6px;
+    border: none;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+  }
+
+  .btn-primary:hover { background: #e0a820; }
+
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  .btn-ai {
+    background: linear-gradient(135deg, #1a3a5c, #0d2137);
+    color: var(--accent2);
+    border: 1px solid rgba(88,166,255,0.3);
+  }
+
+  .btn-ai:hover { border-color: var(--accent2); }
+
+  .ai-section {
+    background: linear-gradient(135deg, rgba(88,166,255,0.05), rgba(88,166,255,0.02));
+    border: 1px solid rgba(88,166,255,0.2);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+
+  .ai-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: var(--accent2);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ai-key-input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid rgba(88,166,255,0.2);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+  }
+
+  .ai-key-input:focus { outline: none; border-color: var(--accent2); }
+
+  .ai-status {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  .ai-status.ok { color: var(--green); }
+  .ai-status.error { color: var(--red); }
+
+  .estimate-preview {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    font-size: 13px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    color: var(--text);
+  }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  input[type="file"] { display: none; }
+
+  .section-gap { margin-top: 16px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="logo">Bid<span>Builder</span></div>
+    <div class="mode-toggle">
+      <button class="mode-btn active" id="mode-free" onclick="setMode('free')">FREE</button>
+      <button class="mode-btn" id="mode-ai" onclick="setMode('ai')">AI</button>
+    </div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" onclick="showTab('capture')">CAPTURE</div>
+    <div class="tab" onclick="showTab('build')">BUILD</div>
+    <div class="tab" onclick="showTab('preview')">PREVIEW</div>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="panel active" id="panel-capture">
+
+    <div class="card">
+      <div class="card-title">Voice Walkthrough</div>
+      <div class="ios-note">iPhone: Use Voice Memos, then paste transcript below</div>
+      <div class="voice-section">
+        <button class="voice-btn" id="voice-btn" onclick="toggleVoice()">🎙</button>
+        <div class="voice-status" id="voice-status">TAP TO RECORD</div>
+      </div>
+      <textarea id="transcript" placeholder="Voice transcript appears here... or type notes manually."></textarea>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="clearTranscript()">CLEAR</button>
+        <button class="btn btn-primary" onclick="showTab('build')">NEXT →</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Site Photos</div>
+      <input type="file" id="photo-input" accept="image/*" multiple onchange="addPhotos(event)">
+      <div class="photo-grid" id="photo-grid">
+        <div class="photo-thumb add-photo" onclick="document.getElementById('photo-input').click()">
+          <span>+</span>
+          <span>PHOTO</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Job Details</div>
+      <div class="field-row">
+        <div class="field">
+          <label>Client Name</label>
+          <input type="text" id="client-name" placeholder="Client name">
+        </div>
+        <div class="field">
+          <label>Date</label>
+          <input type="date" id="job-date" value="">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Job Type</label>
+          <select id="job-type">
+            <option>LED Installation</option>
+            <option>LED Retrofit</option>
+            <option>Commercial Lighting</option>
+            <option>Residential Lighting</option>
+            <option>Airbnb Property</option>
+            <option>Outdoor / Landscape</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Location</label>
+          <input type="text" id="job-location" placeholder="Address or area">
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="panel" id="panel-build">
+
+    <div class="ai-section" id="ai-panel" style="display:none">
+      <div class="ai-title">⚡ AI ESTIMATE MODE</div>
+      <input class="ai-key-input" type="password" id="api-key" placeholder="Anthropic API key (stored locally only)" oninput="saveKey()">
+      <div class="ai-status" id="ai-status">Enter API key to enable AI estimates</div>
+      <button class="btn btn-ai" onclick="generateAI()" style="margin-top:8px;width:100%">GENERATE FROM TRANSCRIPT + PHOTOS</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Line Items</div>
+      <div id="line-items"></div>
+      <button class="add-line-btn" onclick="addLineItem()">+ ADD LINE ITEM</button>
+
+      <div class="totals">
+        <div class="total-row">
+          <span>Subtotal</span>
+          <span id="subtotal">$0.00</span>
+        </div>
+        <div class="total-row">
+          <span>Tax (0%)</span>
+          <span id="tax-display">$0.00</span>
+        </div>
+        <div class="total-row grand">
+          <span>TOTAL</span>
+          <span id="grand-total">$0.00</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Notes / Terms</div>
+      <textarea id="notes" placeholder="Warranty terms, special conditions, next steps..." style="min-height:80px"></textarea>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="showTab('capture')">← BACK</button>
+      <button class="btn btn-primary" onclick="showTab('preview')">PREVIEW →</button>
+    </div>
+
+  </div>
+
+  <div class="panel" id="panel-preview">
+
+    <div class="card">
+      <div class="card-title">Estimate Preview</div>
+      <div class="estimate-preview" id="estimate-preview"></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="showTab('build')">← EDIT</button>
+      <button class="btn btn-primary" onclick="printEstimate()">PRINT / SAVE PDF</button>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="copyEstimate()">COPY TEXT</button>
+      <button class="btn btn-secondary" onclick="resetAll()">NEW ESTIMATE</button>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  let currentMode = 'free';
+  let currentTab = 'capture';
+  let photos = [];
+  let lineItems = [];
+  let recognition = null;
+  let isRecording = false;
+
+  document.getElementById('job-date').value = new Date().toISOString().split('T')[0];
+
+  lineItems = [
+    { desc: 'LED Fixtures', qty: 1, price: 0 },
+    { desc: 'Labor', qty: 1, price: 0 },
+  ];
+  renderLineItems();
+
+  const savedKey = localStorage.getItem('bb_api_key');
+  if (savedKey) {
+    document.getElementById('api-key').value = savedKey;
+    document.getElementById('ai-status').textContent = 'API key loaded ✓';
+    document.getElementById('ai-status').className = 'ai-status ok';
+  }
+
+  function showTab(tab) {
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      t.classList.toggle('active', ['capture','build','preview'][i] === tab);
+    });
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+    currentTab = tab;
+    if (tab === 'preview') renderPreview();
+    if (tab === 'build') renderLineItems();
+  }
+
+  function setMode(mode) {
+    currentMode = mode;
+    document.getElementById('mode-free').classList.toggle('active', mode === 'free');
+    document.getElementById('mode-ai').classList.toggle('active', mode === 'ai');
+    document.getElementById('ai-panel').style.display = mode === 'ai' ? 'block' : 'none';
+  }
+
+  function toggleVoice() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert('Voice recording works best on Chrome/Android. iPhone users: use Voice Memos app, then paste transcript here.');
+      return;
+    }
+
+    if (isRecording) {
+      recognition.stop();
+      return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    let finalTranscript = document.getElementById('transcript').value;
+
+    recognition.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) {
+          finalTranscript += e.results[i][0].transcript + ' ';
+        } else {
+          interim = e.results[i][0].transcript;
+        }
+      }
+      document.getElementById('transcript').value = finalTranscript + interim;
+    };
+
+    recognition.onstart = () => {
+      isRecording = true;
+      document.getElementById('voice-btn').classList.add('recording');
+      document.getElementById('voice-btn').textContent = '⏹';
+      document.getElementById('voice-status').textContent = 'RECORDING...';
+      document.getElementById('voice-status').className = 'voice-status recording';
+    };
+
+    recognition.onend = () => {
+      isRecording = false;
+      document.getElementById('voice-btn').classList.remove('recording');
+      document.getElementById('voice-btn').textContent = '🎙';
+      document.getElementById('voice-status').textContent = 'TAP TO RECORD';
+      document.getElementById('voice-status').className = 'voice-status';
+    };
+
+    recognition.onerror = () => {
+      isRecording = false;
+      document.getElementById('voice-btn').classList.remove('recording');
+      document.getElementById('voice-btn').textContent = '🎙';
+      document.getElementById('voice-status').textContent = 'TAP TO RECORD';
+      document.getElementById('voice-status').className = 'voice-status';
+    };
+
+    recognition.start();
+  }
+
+  function clearTranscript() {
+    document.getElementById('transcript').value = '';
+  }
+
+  function addPhotos(event) {
+    const files = Array.from(event.target.files);
+    files.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        photos.push(e.target.result);
+        renderPhotos();
+      };
+      reader.readAsDataURL(file);
+    });
+    event.target.value = '';
+  }
+
+  function renderPhotos() {
+    const grid = document.getElementById('photo-grid');
+    grid.innerHTML = '';
+    photos.forEach((src, i) => {
+      const div = document.createElement('div');
+      div.className = 'photo-thumb';
+      div.innerHTML = `<img src="${src}"><button class="remove-btn" onclick="removePhoto(${i})">×</button>`;
+      grid.appendChild(div);
+    });
+    const add = document.createElement('div');
+    add.className = 'photo-thumb add-photo';
+    add.onclick = () => document.getElementById('photo-input').click();
+    add.innerHTML = '<span>+</span><span>PHOTO</span>';
+    grid.appendChild(add);
+  }
+
+  function removePhoto(i) {
+    photos.splice(i, 1);
+    renderPhotos();
+  }
+
+  function renderLineItems() {
+    const container = document.getElementById('line-items');
+    container.innerHTML = '';
+    lineItems.forEach((item, i) => {
+      const div = document.createElement('div');
+      div.className = 'line-item';
+      div.innerHTML = `
+        <input type="text" value="${item.desc}" placeholder="Description" onchange="lineItems[${i}].desc=this.value">
+        <input type="number" class="qty" value="${item.qty}" min="1" onchange="lineItems[${i}].qty=parseFloat(this.value)||1;calcTotals()">
+        <input type="number" class="price" value="${item.price}" min="0" step="0.01" placeholder="0.00" onchange="lineItems[${i}].price=parseFloat(this.value)||0;calcTotals()">
+        <button class="del-btn" onclick="removeLineItem(${i})">×</button>
+      `;
+      container.appendChild(div);
+    });
+    calcTotals();
+  }
+
+  function addLineItem() {
+    lineItems.push({ desc: '', qty: 1, price: 0 });
+    renderLineItems();
+  }
+
+  function removeLineItem(i) {
+    lineItems.splice(i, 1);
+    renderLineItems();
+  }
+
+  function calcTotals() {
+    const subtotal = lineItems.reduce((sum, item) => sum + (item.qty * item.price), 0);
+    document.getElementById('subtotal').textContent = '$' + subtotal.toFixed(2);
+    document.getElementById('tax-display').textContent = '$0.00';
+    document.getElementById('grand-total').textContent = '$' + subtotal.toFixed(2);
+  }
+
+  function saveKey() {
+    const key = document.getElementById('api-key').value;
+    if (key.startsWith('sk-ant-')) {
+      localStorage.setItem('bb_api_key', key);
+      document.getElementById('ai-status').textContent = 'API key saved ✓';
+      document.getElementById('ai-status').className = 'ai-status ok';
+    }
+  }
+
+  async function generateAI() {
+    const key = document.getElementById('api-key').value;
+    const transcript = document.getElementById('transcript').value;
+
+    if (!key.startsWith('sk-ant-')) {
+      document.getElementById('ai-status').textContent = 'Invalid API key';
+      document.getElementById('ai-status').className = 'ai-status error';
+      return;
+    }
+
+    if (!transcript.trim() && photos.length === 0) {
+      alert('Record a voice walkthrough or add photos first.');
+      return;
+    }
+
+    document.getElementById('ai-status').innerHTML = '<div class="loading"><div class="spinner"></div> Analyzing transcript + ' + photos.length + ' photo(s)...</div>';
+
+    try {
+      const content = [];
+
+      if (transcript.trim()) {
+        content.push({
+          type: 'text',
+          text: `Voice walkthrough transcript:\n${transcript}`
+        });
+      }
+
+      photos.forEach((dataUrl, i) => {
+        const [header, base64] = dataUrl.split(',');
+        const mediaType = header.match(/:(.*?);/)[1];
+        content.push({
+          type: 'image',
+          source: { type: 'base64', media_type: mediaType, data: base64 }
+        });
+      });
+
+      content.push({
+        type: 'text',
+        text: 'Based on the transcript and site photos above, extract line items for an LED installation estimate. Return ONLY a JSON array, no markdown, no explanation. Format: [{"desc":"item description","qty":1,"price":150.00}]. Use typical LED installation market rates. Include materials, fixtures, labor, and any special conditions visible in the photos.'
+      });
+
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: 'You are an expert LED lighting installation estimator. You analyze job site photos and voice walkthroughs to produce accurate, itemized estimates. Always return valid JSON arrays only.',
+          messages: [{ role: 'user', content }]
+        })
+      });
+
+      const data = await response.json();
+      const text = data.content
+        .filter(b => b.type === 'text')
+        .map(b => b.text)
+        .join('')
+        .replace(/```json|```/g, '')
+        .trim();
+
+      const items = JSON.parse(text);
+      lineItems = items;
+      renderLineItems();
+      document.getElementById('ai-status').textContent = `Generated ${items.length} line items from ${photos.length} photo(s) + transcript ✓`;
+      document.getElementById('ai-status').className = 'ai-status ok';
+      showTab('build');
+    } catch (err) {
+      document.getElementById('ai-status').textContent = 'Error: ' + err.message;
+      document.getElementById('ai-status').className = 'ai-status error';
+    }
+  }
+
+  function renderPreview() {
+    const client = document.getElementById('client-name').value || 'Client';
+    const date = document.getElementById('job-date').value;
+    const jobType = document.getElementById('job-type').value;
+    const location = document.getElementById('job-location').value;
+    const notes = document.getElementById('notes').value;
+    const subtotal = lineItems.reduce((sum, i) => sum + (i.qty * i.price), 0);
+
+    const lineStr = lineItems.map(item =>
+      `  ${item.desc.padEnd(35)} x${item.qty}   $${(item.qty * item.price).toFixed(2)}`
+    ).join('\n');
+
+    const preview = `ESTIMATE
+${'═'.repeat(50)}
+Client:   ${client}
+Date:     ${date}
+Job:      ${jobType}
+Location: ${location}
+
+${'─'.repeat(50)}
+DESCRIPTION                         QTY    AMOUNT
+${'─'.repeat(50)}
+${lineStr}
+${'─'.repeat(50)}
+                              TOTAL: $${subtotal.toFixed(2)}
+${'═'.repeat(50)}
+
+${notes ? 'NOTES / TERMS\n' + notes + '\n' : ''}
+Prepared by: [Your Company Name]
+[Your Phone] | [Your Email]
+${'─'.repeat(50)}
+This estimate is valid for 30 days.`;
+
+    document.getElementById('estimate-preview').textContent = preview;
+  }
+
+  function printEstimate() {
+    const preview = document.getElementById('estimate-preview').textContent;
+    const win = window.open('', '_blank');
+    win.document.write(`
+      <html><head><title>Estimate</title>
+      <style>
+        body { font-family: monospace; font-size: 14px; padding: 40px; white-space: pre; }
+        @media print { body { padding: 20px; } }
+      </style></head>
+      <body>${preview}</body></html>
+    `);
+    win.document.close();
+    win.print();
+  }
+
+  function copyEstimate() {
+    const text = document.getElementById('estimate-preview').textContent;
+    navigator.clipboard.writeText(text).then(() => alert('Copied to clipboard'));
+  }
+
+  function resetAll() {
+    if (!confirm('Start a new estimate? This will clear everything.')) return;
+    document.getElementById('transcript').value = '';
+    document.getElementById('client-name').value = '';
+    document.getElementById('job-location').value = '';
+    document.getElementById('job-date').value = new Date().toISOString().split('T')[0];
+    document.getElementById('notes').value = '';
+    photos = [];
+    lineItems = [
+      { desc: 'LED Fixtures', qty: 1, price: 0 },
+      { desc: 'Labor', qty: 1, price: 0 },
+    ];
+    renderPhotos();
+    renderLineItems();
+    showTab('capture');
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js');
+  }
+</script>
+</body>
+</html>
